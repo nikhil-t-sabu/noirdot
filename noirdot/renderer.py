@@ -23,9 +23,10 @@ def render_sheet(samples, palette):
     canvas = Image.new("RGB", page_size, config.BG_COLOR)
     draw = ImageDraw.Draw(canvas)
     dot_rad = config.mm_to_px(config.DOT_DIA_MM) // 2
+    font_size = config.mm_to_px(config.FONT_SIZE)
 
     try:
-        font = ImageFont.truetype("arial.ttf", int(dot_rad * 0.8))
+        font = ImageFont.truetype("arial.ttf", font_size)
     except:
         font = ImageFont.load_default()
 

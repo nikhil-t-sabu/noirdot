@@ -1,33 +1,63 @@
 import numpy as np
-from scipy import stats
 import config
+import math
 
 
 def get_grid_samples(image):
     img_arr = np.array(image)
-    dot_px, gap_px = config.mm_to_px(config.DOT_DIA_MM), config.mm_to_px(
-        config.DOT_GAP_MM
-    )
-    border_px = config.mm_to_px(config.BORDER_MM)
-    pitch = dot_px + gap_px
+    border_px = int(config.mm_to_px(config.BORDER_MM))
 
-    # Logic Selector
-    if config.GRID_TYPE == "SQUARE":
-        h_step, v_step, has_stagger = pitch, pitch, False
-    else:  # HEX and CIRCLE both use staggered math
-        h_step, v_step, has_stagger = pitch, pitch * 0.866, True
+    # 1. Physical properties from config
+    dot_px = int(config.mm_to_px(config.DOT_DIA_MM))
+    gap_px = int(config.mm_to_px(config.DOT_GAP_MM))
+    rad = dot_px // 2
+
+    # 2. Horizontal Pitch (Static for all types)
+    h_pitch = dot_px + gap_px
+
+    # 3. Isolated Vertical Pitch & Row Logic
+    if str(config.GRID_TYPE) == "HEX":
+        v_pitch = dot_px / 2 + gap_px * 0.5
+        h_pitch = dot_px + gap_px * 2 + dot_px / 2
+        is_hex = True
+    elif str(config.GRID_TYPE) == "SQUARE":
+        v_pitch = dot_px + gap_px
+        is_hex = False
+    else:
+        v_pitch = dot_px + gap_px
+        is_hex = False
+
+    # 4. Canvas Calculation
+    canvas_w = image.width - (2 * border_px)
+    canvas_h = image.height - (2 * border_px)
+
+    cols = int((canvas_w - dot_px) // h_pitch) + 1
+    rows = int((canvas_h - dot_px) // v_pitch) + 1
+
+    # --- ADDITION START: Calculate alignment offsets ---
+    # Determine actual width/height used by the grid to find the remainder
+    used_w = ((cols - 1) * h_pitch) + dot_px
+    used_h = ((rows - 1) * v_pitch) + dot_px
+
+    # Add stagger allowance to width if hex
+    if is_hex and rows > 1:
+        used_w += h_pitch / 2
+
+    # Calculate offset to distribute the remaining space evenly
+    off_x = (canvas_w - used_w) / 2
+    off_y = (canvas_h - used_h) / 2
+    # --- ADDITION END ---
 
     samples = []
-    rows, cols = int(image.height / v_step), int(image.width / h_step)
-
     for r in range(rows):
-        # Apply stagger only for HEX/CIRCLE on every other row
-        stagger = (pitch / 2) if (has_stagger and r % 2 == 0) else 0
-        for c in range(cols):
-            x, y = int(c * h_step + stagger + pitch / 2), int(r * v_step + pitch / 2)
+        stagger = (h_pitch / 2) if (is_hex and r % 2 != 0) else 0
 
-            # Boundary Check
-            rad = dot_px // 2
+        for c in range(cols):
+            # Apply off_x and off_y to the start position
+            x = int(border_px + off_x + rad + (c * h_pitch) + stagger)
+            y = int(border_px + off_y + rad + (r * v_pitch))
+
+            # Boundary Check: Center +/- radius
             if (
                 border_px <= x - rad
                 and x + rad <= image.width - border_px
@@ -35,9 +65,7 @@ def get_grid_samples(image):
                 and y + rad <= image.height - border_px
             ):
 
-                # Sample 5x5 area for Max Color logic
-                window = img_arr[y - 2 : y + 3, x - 2 : x + 3].reshape(-1, 3)
-                mode_color = stats.mode(window, axis=0, keepdims=True).mode[0]
-                samples.append({"x": x, "y": y, "rgb": tuple(mode_color)})
+                rgb = tuple(img_arr[y, x])
+                samples.append({"x": x, "y": y, "rgb": rgb, "size_px": dot_px})
 
     return samples
